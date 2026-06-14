@@ -135,3 +135,112 @@ def test_languages_to_country(mock_langs):
     assert "flag-icon-fr" in result
     assert '<option selected id="en"' in result
     assert "flag-icon-es" in result
+
+
+@patch("nettacker.api.engine.api_key_is_valid")
+@patch("nettacker.api.engine.create_connection")
+@patch("nettacker.api.engine.get_logs_by_scan_id")
+@patch("nettacker.api.engine.get_value")
+def test_get_results_json(mock_get_value, mock_get_logs, mock_create_conn, mock_api_key):
+    from nettacker.api.engine import get_results_json, app as api_app
+    mock_get_value.return_value = "1"
+    
+    mock_report = MagicMock()
+    mock_report.id = 1
+    mock_report.report_path_filename = ".nettacker/results/report_2026.html"
+    mock_report.scan_unique_id = "uuid123"
+    
+    mock_session = MagicMock()
+    mock_session.query.return_value.filter.return_value.first.return_value = mock_report
+    mock_create_conn.return_value = mock_session
+    
+    mock_get_logs.return_value = [{"id": 1, "host": "127.0.0.1", "status": "open"}]
+    
+    with api_app.test_request_context():
+        response = get_results_json()
+        assert response.status_code == 200
+        assert response.mimetype == "application/json"
+        assert "attachment;filename=report_2026.json" in response.headers["Content-Disposition"]
+        import json
+        data = json.loads(response.get_data(as_text=True))
+        assert len(data) == 1
+        assert data[0]["host"] == "127.0.0.1"
+
+
+@patch("nettacker.api.engine.api_key_is_valid")
+@patch("nettacker.api.engine.create_connection")
+@patch("nettacker.api.engine.get_logs_by_scan_id")
+@patch("nettacker.api.engine.get_value")
+def test_get_results_csv(mock_get_value, mock_get_logs, mock_create_conn, mock_api_key):
+    from nettacker.api.engine import get_results_csv, app as api_app
+    mock_get_value.return_value = "1"
+    
+    mock_report = MagicMock()
+    mock_report.id = 1
+    mock_report.report_path_filename = ".nettacker/results/report_2026.html"
+    mock_report.scan_unique_id = "uuid123"
+    
+    mock_session = MagicMock()
+    mock_session.query.return_value.filter.return_value.first.return_value = mock_report
+    mock_create_conn.return_value = mock_session
+    
+    mock_get_logs.return_value = [{"id": 1, "host": "127.0.0.1", "status": "open"}]
+    
+    with api_app.test_request_context():
+        response = get_results_csv()
+        assert response.status_code == 200
+        assert response.mimetype == "text/csv"
+        assert "attachment;filename=report_2026.csv" in response.headers["Content-Disposition"]
+        
+        csv_content = response.get_data(as_text=True)
+        assert "id" in csv_content
+        assert "host" in csv_content
+        assert "127.0.0.1" in csv_content
+
+
+@patch("nettacker.api.engine.api_key_is_valid")
+@patch("nettacker.api.engine.create_connection")
+@patch("nettacker.api.engine.get_logs_by_scan_id")
+@patch("nettacker.api.engine.get_value")
+def test_get_results_csv_empty(mock_get_value, mock_get_logs, mock_create_conn, mock_api_key):
+    from nettacker.api.engine import get_results_csv, app as api_app
+    mock_get_value.return_value = "1"
+    
+    mock_report = MagicMock()
+    mock_report.id = 1
+    mock_report.report_path_filename = ".nettacker/results/report_2026.html"
+    mock_report.scan_unique_id = "uuid123"
+    
+    mock_session = MagicMock()
+    mock_session.query.return_value.filter.return_value.first.return_value = mock_report
+    mock_create_conn.return_value = mock_session
+    
+    mock_get_logs.return_value = []
+    
+    with api_app.test_request_context():
+        response = get_results_csv()
+        assert response.status_code == 200
+        assert response.mimetype == "text/csv"
+        assert "attachment;filename=report_2026.csv" in response.headers["Content-Disposition"]
+        assert response.get_data(as_text=True) == ""
+
+
+@patch("nettacker.api.engine.api_key_is_valid")
+@patch("nettacker.api.engine.logs_to_report_json")
+@patch("nettacker.api.engine.get_value")
+def test_get_logs_csv(mock_get_value, mock_logs_to_report_json, mock_api_key):
+    from nettacker.api.engine import get_logs_csv, app as api_app
+    mock_get_value.return_value = "127.0.0.1"
+    mock_logs_to_report_json.return_value = [{"id": 1, "host": "127.0.0.1", "status": "open"}]
+    
+    with api_app.test_request_context():
+        response = get_logs_csv()
+        assert response.status_code == 200
+        assert response.mimetype == "text/csv"
+        assert "attachment;filename=" in response.headers["Content-Disposition"]
+        
+        csv_content = response.get_data(as_text=True)
+        assert "id" in csv_content
+        assert "host" in csv_content
+        assert "127.0.0.1" in csv_content
+

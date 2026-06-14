@@ -409,8 +409,11 @@ def get_results_json():
     if not result_id:
         return jsonify(structure(status="error", msg=_("invalid_scan_id"))), 400
     scan_details = session.query(Report).filter(Report.id == result_id).first()
+    if not scan_details:
+        return jsonify(structure(status="error", msg=_("invalid_scan_id"))), 400
     json_object = json.dumps(get_logs_by_scan_id(scan_details.scan_unique_id))
-    filename = ".".join(scan_details.report_path_filename.split(".")[:-1])[1:] + ".json"
+    from pathlib import Path
+    filename = Path(scan_details.report_path_filename).with_suffix(".json").name
     return Response(
         json_object,
         mimetype="application/json",
@@ -432,18 +435,27 @@ def get_results_csv():  # todo: need to fix time format
     if not result_id:
         return jsonify(structure(status="error", msg=_("invalid_scan_id"))), 400
     scan_details = session.query(Report).filter(Report.id == result_id).first()
+    if not scan_details:
+        return jsonify(structure(status="error", msg=_("invalid_scan_id"))), 400
     data = get_logs_by_scan_id(scan_details.scan_unique_id)
+    from pathlib import Path
+    filename = Path(scan_details.report_path_filename).with_suffix(".csv").name
+    if not data:
+        return Response(
+            "",
+            mimetype="text/csv",
+            headers={"Content-Disposition": "attachment;filename=" + filename},
+        )
     keys = data[0].keys()
-    filename = ".".join(scan_details.report_path_filename.split(".")[:-1])[1:] + ".csv"
-    with open(filename, "w") as report_path_filename:
-        dict_writer = csv.DictWriter(report_path_filename, fieldnames=keys, quoting=csv.QUOTE_ALL)
-        dict_writer.writeheader()
-        for event in data:
-            dict_writer.writerow({key: value for key, value in event.items() if key in keys})
-    with open(filename, "r") as report_path_filename:
-        reader = report_path_filename.read()
+    import io
+    output = io.StringIO()
+    dict_writer = csv.DictWriter(output, fieldnames=keys, quoting=csv.QUOTE_ALL)
+    dict_writer.writeheader()
+    for event in data:
+        dict_writer.writerow({key: value for key, value in event.items() if key in keys})
+    csv_content = output.getvalue()
     return Response(
-        reader,
+        csv_content,
         mimetype="text/csv",
         headers={"Content-Disposition": "attachment;filename=" + filename},
     )
@@ -512,21 +524,27 @@ def get_logs_csv():
     api_key_is_valid(app, flask_request)
     target = get_value(flask_request, "target")
     data = logs_to_report_json(target)
-    keys = data[0].keys()
     filename = (
         "report-"
         + now(format="%Y_%m_%d_%H_%M_%S")
         + "".join(random.choice(string.ascii_lowercase) for _ in range(10))
     )
-    with open(filename, "w") as report_path_filename:
-        dict_writer = csv.DictWriter(report_path_filename, fieldnames=keys, quoting=csv.QUOTE_ALL)
-        dict_writer.writeheader()
-        for event in data:
-            dict_writer.writerow({key: value for key, value in event.items() if key in keys})
-    with open(filename, "r") as report_path_filename:
-        reader = report_path_filename.read()
+    if not data:
+        return Response(
+            "",
+            mimetype="text/csv",
+            headers={"Content-Disposition": f"attachment;filename={filename}.csv"},
+        )
+    keys = data[0].keys()
+    import io
+    output = io.StringIO()
+    dict_writer = csv.DictWriter(output, fieldnames=keys, quoting=csv.QUOTE_ALL)
+    dict_writer.writeheader()
+    for event in data:
+        dict_writer.writerow({key: value for key, value in event.items() if key in keys})
+    csv_content = output.getvalue()
     return Response(
-        reader,
+        csv_content,
         mimetype="text/csv",
         headers={"Content-Disposition": f"attachment;filename={filename}.csv"},
     )
